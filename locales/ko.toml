@@ -1,0 +1,15 @@
+day = "{month}월 {day}일"
+am = "오전 {time}"
+pm = "오후 {time}"
+no_text = "(글 없음)"
+jump_failed = "이동하지 못했습니다"
+jump_failed_why = "Tern 창 명령이 답하지 않습니다."
+
+[ui]
+last = "마지막 내 말로 이동"
+dot = "{index}번째 내 말로 이동"
+group = "{first}~{last}번째 내 말 목록 열기"
+
+[manifest]
+name = "내 말 찾기"
+description = "omp 대화에서 내가 보낸 말마다 점을 찍습니다. 지금 읽는 말의 점에 색이 켜지고, 점을 누르면 그 말로 이동합니다."

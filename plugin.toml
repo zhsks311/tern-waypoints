@@ -1,0 +1,10 @@
+schema = 1
+id = "waypoints"
+name = "Waypoints"
+version = "0.1.0"
+description = "A dot for every message you sent in an omp chat. The one you are reading lights up; click a dot to jump to it."
+window = "window.luau"
+
+[ui.main]
+entry = "ui.luau"
+styles = ["ui.css"]

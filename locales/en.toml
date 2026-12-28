@@ -1,0 +1,11 @@
+day = "{month, select, 1 {Jan} 2 {Feb} 3 {Mar} 4 {Apr} 5 {May} 6 {Jun} 7 {Jul} 8 {Aug} 9 {Sep} 10 {Oct} 11 {Nov} other {Dec}} {day}"
+am = "{time} AM"
+pm = "{time} PM"
+no_text = "(no text)"
+jump_failed = "Couldn't jump to that message"
+jump_failed_why = "Tern's window command did not answer."
+
+[ui]
+last = "Go to my last message"
+dot = "Go to my message {index}"
+group = "List my messages {first} to {last}"

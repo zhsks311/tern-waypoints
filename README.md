@@ -1,0 +1,55 @@
+# Waypoints for Tern
+
+English | [한국어](README.ko.md)
+
+**Find your way back to anything you said in an [omp](https://omp.sh) chat in [Tern](https://stencil.so/tern).**
+
+- **One dot per message.** Every message you sent gets a dot on the right edge. Point at a dot to see what you said and when. Click it to go there.
+- **You see where you are.** The dot of the message you are reading lights up as you scroll.
+- **Your last message stays in view.** It is pinned to the top of the chat. Click it to jump back.
+- **Long chats stay tidy.** When the dots run out of room, the oldest ones fold into groups of five or more. Point at a group for a list, then click a line.
+
+<img src="demo.png" width="800" alt="An omp chat in Tern. The last message is pinned to the top. On the right there is a line of dots with one of them lit. Pointing at a group of five has opened a list of five messages and the times they were sent">
+
+## Install
+
+You need Tern with omp, and [Git](https://git-scm.com).
+
+1. Run this in Tern, or paste the address into **Plugins › Install…** in Tern's settings:
+
+   ```sh
+   tern plugin install github.com/zhsks311/tern-waypoints
+   ```
+
+2. Open an omp chat you have already written in. The dots appear on the right.
+
+Tested with Tern 1.0.4 and omp 19.8.15 on Windows 11. Not tested on macOS yet.
+
+## Good to know
+
+- After omp compacts a long chat, it no longer shows the older part. Messages in that part have no dot.
+- At the very end of a chat Tern cannot scroll any further. If the last few messages are short, the last dot may stay lit even when you click the one before it.
+- While the dots are showing, Tern's own message marks on the scrollbar are hidden. The scrollbar itself still works.
+
+## Update
+
+```sh
+tern plugin install github.com/zhsks311/tern-waypoints --force
+```
+
+## Remove
+
+```sh
+tern plugin remove waypoints
+```
+
+## What it runs, contacts and writes
+
+- **Runs:** `tern ctl`, Tern's own command, to find the chat on the screen and to scroll it.
+- **Reads:** the messages you sent in the chat you have open, only to show them in the pinned box and the lists.
+- **Contacts:** nothing.
+- **Writes:** nothing.
+
+## License
+
+[MIT](LICENSE)
