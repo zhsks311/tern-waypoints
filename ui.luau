@@ -1,8 +1,9 @@
 --!strict
--- 대화나 창 크기가 바뀌면 prompts·groups·last가, 마우스를 올린 점의 글을 읽어 오면 tip만 온다.
+-- 대화나 창 크기가 바뀌면 prompts·groups와 바뀐 글(words·times)이, 마우스를 올린 점의 글을 읽어 오면 tip만, 이동을 시작하거나 끝내거나 휠이 멈추면
+-- mode만 온다.
 type Row = { id: string, text: string, day: string, time: string }
 type Tip = { slot: string, rows: { Row } }
-type Model = { prompts: { string }, groups: { number }, last: string, lastAt: string, tip: Tip? }
+type Model = { prompts: { string }, groups: { number }, words: string?, times: string?, tip: Tip?, mode: string? }
 type Slot = { first: number, size: number } -- 점 하나가 맡은 말. size가 2 이상이면 큰 점이다.
 
 local t = tern.i18n.t
@@ -10,6 +11,7 @@ local PREVIEW_COLUMNS = 52 -- 한글 26자, 영어 52자
 local SENSORS = { "shrink", "grow", "probe", "back" } -- 쓰임은 watch에 있다
 
 local width, height = 0, 0 -- 대화 칸의 크기
+local mode = "" -- area의 상태(ui.css의 .frozen, .jumping)
 local seen: { [string]: string } = {} -- probe와 back이 마지막으로 알린 값
 local prompts: { string } = {}
 local slots: { [string]: Slot } = {}
@@ -119,6 +121,7 @@ local function draw_dots(ui: PaneUI, groups: { number })
 			ui.classes(key, "slot")
 			ui.bind(key, "pointerenter")
 			ui.bind(key, "pointerleave")
+			ui.bind(key, "wheel")
 			ui.el(dot, key, "button")
 			ui.bind(dot, "click")
 		end
@@ -138,10 +141,15 @@ end
 local function draw(ui: PaneUI, model: Model)
 	if model.tip then
 		return show_rows(ui, model.tip)
+	elseif model.mode then
+		mode = model.mode
+		return ui.classes("area", "area " .. mode)
 	end
 	prompts = model.prompts
-	ui.text("last-text", model.last)
-	ui.text("last-at", model.lastAt)
+	if model.words and model.times then
+		ui.text("words", model.words)
+		ui.text("times", model.times)
+	end
 	draw_dots(ui, model.groups)
 	watch(ui) -- 글자가 커지면 안쪽도 커지기만 해서 신호가 오지 않는다
 end
@@ -175,12 +183,18 @@ return {
 			ui.el(key .. "-inside", key, "div")
 			ui.bind(key, "scroll")
 		end
-		ui.el("last", "area", "button")
-		ui.classes("last", "last")
-		ui.attr("last", "aria-label", t("ui.last"))
-		ui.bind("last", "click")
-		add_text(ui, "last-text", "last", "span", "text", "")
-		add_text(ui, "last-at", "last", "span", "at", "")
+		ui.el("catch", "area", "div")
+		ui.classes("catch", "catch")
+		ui.bind("catch", "wheel")
+		ui.el("pin", "area", "button")
+		ui.classes("pin", "pin")
+		ui.attr("pin", "aria-label", t("ui.pin"))
+		ui.bind("pin", "click")
+		ui.bind("pin", "wheel")
+		ui.el("reel", "pin", "div")
+		ui.classes("reel", "reel")
+		add_text(ui, "words", "reel", "div", "text", "")
+		add_text(ui, "times", "reel", "div", "at", "")
 		ui.el("dots", "area", "div")
 		ui.classes("dots", "dots")
 		ui.el("track", "dots", "div")
@@ -195,8 +209,16 @@ return {
 			scrolled(ui, ev)
 		elseif ev.ev == "pointerleave" then
 			close(ui)
-		elseif ev.key == "last" then
-			ui.send(ev.key, "jump", prompts[#prompts])
+		elseif ev.ev == "wheel" then
+			if ev.target == "tip" or string.find(ev.target or "", "^row%-") then
+				return -- 긴 목록은 휠로 넘겨 본다
+			end
+			if mode ~= "frozen jumping" then
+				ui.classes("area", "area passing")
+			end
+			ui.send("area", "wheel", tostring(ev.dy))
+		elseif ev.key == "pin" then
+			ui.send(ev.key, "climb", "")
 		elseif rowIds[ev.key] then
 			ui.send(ev.key, "jump", rowIds[ev.key])
 			close(ui) -- 좁은 칸에서는 목록이 방금 이동한 말을 가린다

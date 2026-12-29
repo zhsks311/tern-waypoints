@@ -6,10 +6,10 @@ English | [한국어](README.ko.md)
 
 - **One dot per message.** Every message you sent gets a dot on the right edge. Point at a dot to see what you said and when. Click it to go there.
 - **You see where you are.** The dot of the message you are reading lights up as you scroll.
-- **Your last message stays in view.** It is pinned to the top of the chat. Click it to jump back.
+- **You see which message is being answered.** When one of your messages scrolls off the top, it stays there in a box. Click the box to go back to it, and click again to go one message further up.
 - **Long chats stay tidy.** When the dots run out of room, the oldest ones fold into groups of five or more. Point at a group for a list, then click a line.
 
-<img src="demo.png" width="800" alt="An omp chat in Tern. The last message is pinned to the top. On the right there is a line of dots with one of them lit. Pointing at a group of five has opened a list of five messages and the times they were sent">
+<img src="demo.png" width="800" alt="An omp chat in Tern. A box at the top shows the message being answered. On the right there is a line of dots with one of them lit. Pointing at a group of five has opened a list of five messages and the times they were sent">
 
 ## Install
 
@@ -48,7 +48,7 @@ tern plugin remove waypoints
 - **Runs:** `tern ctl`, Tern's own command, to find the chat on the screen and to scroll it.
 - **Reads:** the messages you sent in the chat you have open, only to show them in the pinned box and the lists.
 - **Contacts:** nothing.
-- **Writes:** nothing.
+- **Writes:** one small file, `scroll.txt`, in the plugin's data folder in Tern. It holds the last scroll command, not your messages.
 
 ## License
 

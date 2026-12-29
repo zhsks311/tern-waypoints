@@ -66,7 +66,9 @@
 	}
 }
 
-.last {
+/* 화면 위로 지나간 마지막 말. 대화 글자보다 크게, 말풍선과 다른 색으로 그려 먼저 보이게 한다.
+   위로 지나간 말이 있는 스크롤 구간에만 제자리에 온다(window.luau의 place). 투명하게만 숨기면 그 자리의 대화를 누를 수 없어 창 밖에 둔다. */
+.pin {
 	position: absolute;
 	top: 6px;
 	left: 0;
@@ -74,49 +76,100 @@
 	margin: 0 auto;
 	display: flex;
 	align-items: center;
-	gap: 10px;
+	gap: 12px;
 	width: calc(100% - 80px);
 	max-width: 880px;
-	height: 30px;
-	padding: 0 14px;
+	height: 42px;
+	padding: 0 18px;
 	border: 0;
-	border-radius: 9px;
-	background: var(--bg-6);
-	box-shadow: inset 0 0 0 1px var(--l2), 0 2px 8px rgb(0 0 0 / 14%);
+	border-radius: 11px;
+	background: color-mix(in srgb, var(--accent) 14%, var(--bg-6));
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 4px 14px rgb(0 0 0 / 24%);
 	color: var(--t1);
-	font-size: 13px;
-	line-height: 30px;
+	font-weight: 600;
+	line-height: 42px;
 	text-align: left;
 	cursor: pointer;
 	pointer-events: auto;
+	overflow: hidden;
+	transform: translateY(-10000px);
+	animation: waypoints-pin linear, none step-end both;
+	animation-timeline: --waypoints, --waypoints;
+	animation-range: 100000000px 100000001px, 0px 1px;
 }
 
-.last::before {
+@keyframes waypoints-pin {
+	from,
+	to {
+		transform: none;
+	}
+}
+
+.pin::before {
 	content: "↑";
 	flex: none;
-	color: var(--t3);
-}
-
-.last:hover {
-	box-shadow: inset 0 0 0 1px var(--accent), 0 2px 8px rgb(0 0 0 / 14%);
-}
-
-.last:hover::before {
 	color: var(--accent);
+	font-size: 16px;
 }
 
-.last .text {
+.pin:hover {
+	background: color-mix(in srgb, var(--accent) 24%, var(--bg-6));
+	box-shadow: inset 0 0 0 1px var(--accent), 0 4px 14px rgb(0 0 0 / 24%);
+}
+
+/* 모든 말을 한 줄씩 이은 띠. 스크롤을 따라 한 줄씩 올라가 지금 보일 말만 상자에 남는다. 올라가는 자리는 window.luau의 place가 준다.
+   상자의 글자 크기와 이 요소의 높이는 그 계산에만 쓰이므로, 안쪽 글은 크기를 따로 정한다. */
+.reel {
+	flex: 1;
+	min-width: 0;
+	align-self: flex-start;
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	white-space: pre;
+	animation: none step-end both;
+	animation-timeline: --waypoints;
+}
+
+.reel .text {
 	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
+	font-size: 16px;
 }
 
 .at {
 	flex: none;
 	color: var(--t3);
 	font-size: 12px;
+}
+
+.reel .at {
+	color: inherit;
+	font-size: 13px;
+	font-weight: 400;
+	text-align: right;
+}
+
+/* 이동하는 동안과 휠을 굴리는 동안에는 점과 상자가 포인터를 받지 않는다. 그래야 그 위에서 굴린 휠도 대화로 간다. */
+.jumping .pin,
+.jumping .slot,
+.passing .pin,
+.passing .slot {
+	pointer-events: none;
+}
+
+/* 이동하는 동안과 그 직후에 사용자가 굴린 휠을 받는다. window.luau의 carry가 이동이 끝나면 대화에 전달한다.
+   플러그인이 이동하려고 굴리는 휠은 왼쪽 12px로 지나간다. */
+.catch {
+	position: absolute;
+	inset: 0 0 0 12px;
+	pointer-events: none;
+}
+
+.frozen .catch {
+	pointer-events: -stencil-wheel;
 }
 
 .dots {

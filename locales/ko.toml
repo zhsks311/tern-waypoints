@@ -6,7 +6,7 @@ jump_failed = "이동하지 못했습니다"
 jump_failed_why = "Tern 창 명령이 답하지 않습니다."
 
 [ui]
-last = "마지막 내 말로 이동"
+pin = "이 말로 이동"
 dot = "{index}번째 내 말로 이동"
 group = "{first}~{last}번째 내 말 목록 열기"
 

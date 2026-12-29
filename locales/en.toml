@@ -6,6 +6,6 @@ jump_failed = "Couldn't jump to that message"
 jump_failed_why = "Tern's window command did not answer."
 
 [ui]
-last = "Go to my last message"
+pin = "Go to this message"
 dot = "Go to my message {index}"
 group = "List my messages {first} to {last}"
