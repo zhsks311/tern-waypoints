@@ -13,7 +13,7 @@ English | [한국어](README.ko.md)
 
 ## Get started
 
-You need Tern with omp, and [Git](https://git-scm.com). Tested with Tern 1.0.4 and omp 19.8.15 on Windows 11. Not tested on macOS yet.
+You need Tern with omp, and [Git](https://git-scm.com). Tested with Tern 1.0.7 and omp 19.8.16 on Windows 11. Not tested on macOS yet.
 
 1. Run this in Tern:
 

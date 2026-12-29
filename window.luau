@@ -25,11 +25,11 @@ local BACK_BUTTON_PX = 27 -- 점 줄 아래에 비우는 높이(ui.css의 .dots)
 local GROUP_SIZE = 5
 local MIN_ROOM = 6 -- group_sizes가 답을 낼 수 있는 가장 적은 자리
 local SPOT_PX = 20 -- 스크롤바 위치에 맞춘 배치에서 점 하나가 차지하는 높이(ui.css의 .spread .slot). 이보다 가까우면 묶는다.
-local PIN_LINE_PX = 42 -- 상단 상자에 든 글 한 줄의 높이(ui.css의 .pin)
--- 아래 세 선은 대화 칸의 맨 위에서 말풍선까지의 거리다. 상단 상자는 6~48px에 있다.
-local ABOVE_LINE_PX = 26 -- 말풍선의 첫 줄이 상단 상자에 반쯤 가린다. 여기를 지나간 마지막 말을 상자에 보인다.
-local LANDING_LINE_PX = 65 -- 눌러서 이동한 말이 멈추는 자리. 상단 상자 바로 아래다.
-local READING_LINE_PX = 90 -- 여기까지 올라온 마지막 말의 점에 색을 켠다.
+local PIN_LINE_PX = 52 -- 상단 상자에 든 글 한 줄의 높이(ui.css의 .pin)
+-- 아래 세 선은 대화 칸의 맨 위에서 말풍선까지의 거리다. 상단 상자는 20~72px에 있다.
+local ABOVE_LINE_PX = 50 -- 말풍선의 첫 줄이 상단 상자에 반쯤 가린다. 여기를 지나간 마지막 말을 상자에 보인다.
+local LANDING_LINE_PX = 89 -- 눌러서 이동한 말이 멈추는 자리. 상단 상자 바로 아래다.
+local READING_LINE_PX = 114 -- 여기까지 올라온 마지막 말의 점에 색을 켠다.
 local MARK_GAP_PX = 31 -- 스크롤바의 표시가 가리키는 곳에서 말풍선까지
 local NEAR_TOP_PX = 100 -- 이보다 위에서는 스크롤 신호의 거리와 비율(정수)로 전체 길이를 구하면 크게 틀린다
 local LOCATE_MS = 2000 -- 올라가서 읽는 동안 아래에서 답이 길어질 때 구간을 다시 잡는 간격

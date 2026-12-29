@@ -66,11 +66,11 @@
 	}
 }
 
-/* 화면 위로 지나간 마지막 말. 대화 글자보다 크게, 말풍선과 다른 색으로 그려 먼저 보이게 한다.
+/* 화면 위로 지나간 마지막 말. 바탕, 모서리, 동그라미 단추를 Tern의 입력 칸과 맞춰 위아래가 한 세트로 보이게 하고, 강조색은 테두리에만 옅게 쓴다.
    위로 지나간 말이 있는 스크롤 구간에만 제자리에 온다(window.luau의 place). 투명하게만 숨기면 그 자리의 대화를 누를 수 없어 창 밖에 둔다. */
 .pin {
 	position: absolute;
-	top: 6px;
+	top: 20px; /* 입력 칸이 창 아래에서 떨어진 만큼. window.luau의 세 선도 여기에 맞춰져 있다 */
 	left: 0;
 	right: 0;
 	margin: 0 auto;
@@ -79,19 +79,18 @@
 	gap: 12px;
 	width: calc(100% - 80px);
 	max-width: 880px;
-	height: 42px;
-	padding: 0 18px;
+	height: 52px; /* window.luau의 PIN_LINE_PX */
+	padding: 0 10px 0 20px;
 	border: 0;
-	border-radius: 11px;
-	background: color-mix(in srgb, var(--accent) 14%, var(--bg-6));
-	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent), 0 4px 14px rgb(0 0 0 / 24%);
+	border-radius: 22px;
+	background: none;
+	isolation: isolate; /* ::after와 .veil이 이 상자의 글 바로 뒤에 놓이게 한다 */
 	color: var(--t1);
 	font-weight: 600;
-	line-height: 42px;
+	line-height: 52px;
 	text-align: left;
 	cursor: pointer;
 	pointer-events: auto;
-	overflow: hidden;
 	transform: translateY(-10000px);
 	animation: waypoints-pin linear, none step-end both;
 	animation-timeline: --waypoints, --waypoints;
@@ -105,16 +104,74 @@
 	}
 }
 
-.pin::before {
-	content: "↑";
-	flex: none;
-	color: var(--accent);
-	font-size: 16px;
+/* 상자의 바탕과 테두리. Tern의 가장자리 다듬기(antialias)를 끈 창에서는 border-radius를 따라가는 선이 계단처럼 보여서,
+   네 모서리는 색이 서서히 바뀌는 원으로 그린다. 그 뒤의 둘은 위아래 선과 양옆 선이고, 틈이 없게 모서리 밑으로 1px씩 들어간다. */
+.pin::after {
+	--face: color-mix(in srgb, var(--bg-6) 60%, rgb(from var(--bg-3) r g b/1)); /* 유리 창에서는 --bg-3이 비친다 */
+	--edge: color-mix(in srgb, var(--accent) 40%, var(--face));
+	--bend: var(--face) 20.4px, var(--edge) 21.15px 21.65px, transparent 22.4px;
+	--sides: var(--edge) 1px, var(--face) 1px calc(100% - 1px), var(--edge) calc(100% - 1px);
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background:
+		radial-gradient(circle at 100% 100%, var(--bend)) 0 0 / 22px 22px no-repeat,
+		radial-gradient(circle at 0 100%, var(--bend)) 100% 0 / 22px 22px no-repeat,
+		radial-gradient(circle at 100% 0, var(--bend)) 0 100% / 22px 22px no-repeat,
+		radial-gradient(circle at 0 0, var(--bend)) 100% 100% / 22px 22px no-repeat,
+		linear-gradient(var(--sides)) 50% 0 / calc(100% - 42px) 100% no-repeat,
+		linear-gradient(90deg, var(--sides)) 0 50% / 100% calc(100% - 42px) no-repeat;
 }
 
-.pin:hover {
-	background: color-mix(in srgb, var(--accent) 24%, var(--bg-6));
-	box-shadow: inset 0 0 0 1px var(--accent), 0 4px 14px rgb(0 0 0 / 24%);
+/* 상자 위의 빈자리와 양옆으로 지나가는 대화를 서서히 가린다. 양옆 24px은 좁은 창에서 글이 상자보다 넓게 나오는 만큼이고,
+   아래 14px은 눌러서 이동한 말풍선(상자의 17px 아래)에 닿지 않는 만큼이다. */
+.veil {
+	position: absolute;
+	inset: -20px -24px -14px;
+	z-index: -2;
+	background: linear-gradient(var(--bg-3) 70%, transparent);
+	pointer-events: none;
+}
+
+/* 상자의 그림자. .veil보다 위에 그려야 보인다. Tern의 --pop-shadow에서 모서리가 계단처럼 보이는 가는 선만 뺐다. */
+.veil::after {
+	content: "";
+	position: absolute;
+	inset: 20px 24px 14px;
+	border-radius: 22px;
+	box-shadow:
+		0 1px 2px light-dark(rgb(0 0 0/1.5%), rgb(0 0 0/35%)),
+		0 3px 8px light-dark(rgb(0 0 0/2.5%), rgb(0 0 0/30%)),
+		0 8px 21px -7px light-dark(rgb(0 0 0/9%), rgb(0 0 0/55%));
+}
+
+.pin::before {
+	--disc: var(--fill-3);
+	content: "↑";
+	order: 1;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	background: radial-gradient(circle, var(--disc) 15px, transparent 16px);
+	font-size: 16px;
+	font-weight: 500;
+	line-height: 32px;
+	text-align: center;
+}
+
+.pin:hover::before {
+	--disc: var(--t1);
+	color: rgb(from var(--bg-2) r g b/1);
+}
+
+/* 띠에서 지금 보일 한 줄만 남긴다. 상자가 직접 자르면 바탕의 모서리도 함께 잘려 다시 계단이 생긴다. */
+.slit {
+	align-self: stretch;
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	overflow: hidden;
 }
 
 /* 모든 말을 한 줄씩 이은 띠. 스크롤을 따라 한 줄씩 올라가 지금 보일 말만 상자에 남는다. 올라가는 자리는 window.luau의 place가 준다.
@@ -146,7 +203,6 @@
 }
 
 .reel .at {
-	color: inherit;
 	font-size: 13px;
 	font-weight: 400;
 	text-align: right;
