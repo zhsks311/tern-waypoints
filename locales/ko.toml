@@ -1,6 +1,7 @@
 day = "{month}월 {day}일"
 am = "오전 {time}"
 pm = "오후 {time}"
+layout = "점 배치 바꾸기: 같은 간격 ↔ 스크롤바 위치"
 no_text = "(글 없음)"
 jump_failed = "이동하지 못했습니다"
 jump_failed_why = "Tern 창 명령이 답하지 않습니다."

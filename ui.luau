@@ -1,9 +1,9 @@
 --!strict
--- 대화나 창 크기가 바뀌면 prompts·groups와 바뀐 글(words·times)이, 마우스를 올린 점의 글을 읽어 오면 tip만, 이동을 시작하거나 끝내거나 휠이 멈추면
+-- 대화나 창 크기가 바뀌면 prompts·groups·evenly와 바뀐 글(words·times)이, 마우스를 올린 점의 글을 읽어 오면 tip만, 이동을 시작하거나 끝내거나 휠이 멈추면
 -- mode만 온다.
 type Row = { id: string, text: string, day: string, time: string }
 type Tip = { slot: string, rows: { Row } }
-type Model = { prompts: { string }, groups: { number }, words: string?, times: string?, tip: Tip?, mode: string? }
+type Model = { prompts: { string }, groups: { number }, evenly: boolean, words: string?, times: string?, tip: Tip?, mode: string? }
 type Slot = { first: number, size: number } -- 점 하나가 맡은 말. size가 2 이상이면 큰 점이다.
 
 local t = tern.i18n.t
@@ -119,6 +119,7 @@ local function draw_dots(ui: PaneUI, groups: { number })
 			ui.el(key, "track", "div")
 			ui.insert(key, "track", order[index + 1]) -- 묶음이 풀리면 새 점이 줄 가운데에 생긴다
 			ui.classes(key, "slot")
+			ui.attr(key, "data-first", tostring(slot.first)) -- window.luau가 이 번호로 점의 자리와 색을 정한다
 			ui.bind(key, "pointerenter")
 			ui.bind(key, "pointerleave")
 			ui.bind(key, "wheel")
@@ -150,6 +151,7 @@ local function draw(ui: PaneUI, model: Model)
 		ui.text("words", model.words)
 		ui.text("times", model.times)
 	end
+	ui.classes("track", if model.evenly then "track" else "track spread")
 	draw_dots(ui, model.groups)
 	watch(ui) -- 글자가 커지면 안쪽도 커지기만 해서 신호가 오지 않는다
 end
@@ -198,7 +200,6 @@ return {
 		ui.el("dots", "area", "div")
 		ui.classes("dots", "dots")
 		ui.el("track", "dots", "div")
-		ui.classes("track", "track")
 		draw(ui, model)
 	end,
 	update = draw,
@@ -209,6 +210,7 @@ return {
 			scrolled(ui, ev)
 		elseif ev.ev == "pointerleave" then
 			close(ui)
+			ui.send("area", "leave", "")
 		elseif ev.ev == "wheel" then
 			if ev.target == "tip" or string.find(ev.target or "", "^row%-") then
 				return -- 긴 목록은 휠로 넘겨 본다
@@ -222,6 +224,7 @@ return {
 		elseif rowIds[ev.key] then
 			ui.send(ev.key, "jump", rowIds[ev.key])
 			close(ui) -- 좁은 칸에서는 목록이 방금 이동한 말을 가린다
+			ui.send("area", "leave", "")
 		elseif slot and (ev.ev == "pointerenter" or slot.size > 1) then
 			open(ui, key)
 		elseif slot then

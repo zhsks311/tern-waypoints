@@ -208,6 +208,27 @@
 	pointer-events: auto;
 }
 
+/* 점을 스크롤바의 표시와 같은 높이에 놓는 배치. 높이는 window.luau의 spread가 준다. 높이를 받기 전에는 그리지 않는다. */
+.spread {
+	height: 100%;
+}
+
+/* 점을 잇는 선이 대화 전체의 길이를 나타낸다 */
+.spread::before {
+	top: 0;
+	bottom: 0;
+}
+
+.spread .slot {
+	display: none;
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 20px; /* window.luau의 SPOT_PX */
+	margin-top: -10px;
+	transition: top 0.2s var(--out);
+}
+
 .dot {
 	display: flex;
 	align-items: center;
@@ -258,9 +279,9 @@
 	}
 }
 
-/* 올린 점의 양옆 작은 점도 조금 커진다 */
-.slot:hover + .slot .dot:not(.group)::before,
-.slot:has(+ .slot:hover) .dot:not(.group)::before {
+/* 올린 점의 양옆 작은 점도 조금 커진다. 스크롤바에 맞춘 배치에서는 양옆이 멀리 있을 수 있어 그대로 둔다. */
+.track:not(.spread) .slot:hover + .slot .dot:not(.group)::before,
+.track:not(.spread) .slot:has(+ .slot:hover) .dot:not(.group)::before {
 	width: 10px;
 	height: 10px;
 	margin-right: -1px;

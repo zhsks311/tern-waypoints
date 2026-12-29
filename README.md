@@ -8,6 +8,7 @@ English | [한국어](README.ko.md)
 - **You see where you are.** The dot of the message you are reading lights up as you scroll.
 - **You see which message is being answered.** When one of your messages scrolls off the top, it stays there in a box. Click the box to go back to it, and click again to go one message further up.
 - **Long chats stay tidy.** When the dots run out of room, the oldest ones fold into groups of five or more. Point at a group for a list, then click a line.
+- **Two ways to lay out the dots.** They are evenly spaced at first. Run **Switch dot layout** from the command palette, and each dot moves to where its message sits on the scrollbar. Only dots that would touch fold together, so a number shows how many messages are in that spot. Run it again to switch back.
 
 <img src="demo.png" width="800" alt="An omp chat in Tern. A box at the top shows the message being answered. On the right there is a line of dots with one of them lit. Pointing at a group of five has opened a list of five messages and the times they were sent">
 
@@ -48,7 +49,7 @@ tern plugin remove waypoints
 - **Runs:** `tern ctl`, Tern's own command, to find the chat on the screen and to scroll it.
 - **Reads:** the messages you sent in the chat you have open, only to show them in the pinned box and the lists.
 - **Contacts:** nothing.
-- **Writes:** one small file, `scroll.txt`, in the plugin's data folder in Tern. It holds the last scroll command, not your messages.
+- **Writes:** two small files in the plugin's data folder in Tern. `scroll.txt` holds the last scroll command and `kv.json` holds the dot layout you picked. Neither holds your messages.
 
 ## License
 
