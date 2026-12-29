@@ -1,9 +1,9 @@
 --!strict
--- 대화나 창 크기가 바뀌면 prompts·groups·evenly와 바뀐 글(words·times)이, 마우스를 올린 점의 글을 읽어 오면 tip만, 이동을 시작하거나 끝내거나 휠이 멈추면
+-- 대화나 창 크기가 바뀌면 chat·prompts·groups·evenly와 바뀐 글(words·times)이, 마우스를 올린 점의 글을 읽어 오면 tip만, 이동을 시작하거나 끝내거나 휠이 멈추면
 -- mode만 온다.
 type Row = { id: string, text: string, day: string, time: string }
 type Tip = { slot: string, rows: { Row } }
-type Model = { prompts: { string }, groups: { number }, evenly: boolean, words: string?, times: string?, tip: Tip?, mode: string? }
+type Model = { chat: number?, prompts: { string }, groups: { number }, evenly: boolean, words: string?, times: string?, tip: Tip?, mode: string? }
 type Slot = { first: number, size: number } -- 점 하나가 맡은 말. size가 2 이상이면 큰 점이다.
 
 local t = tern.i18n.t
@@ -13,6 +13,7 @@ local SENSORS = { "shrink", "grow", "probe", "back" } -- 쓰임은 watch에 있�
 local width, height = 0, 0 -- 대화 칸의 크기
 local mode = "" -- area의 상태(ui.css의 .frozen, .jumping)
 local seen: { [string]: string } = {} -- probe와 back이 마지막으로 알린 값
+local chat = 0 -- 몇 번째로 그리는 대화인지. 말의 번호는 대화마다 겹치므로 점의 이름에 함께 넣어, 대화가 바뀌면 점을 모두 새로 만든다.
 local prompts: { string } = {}
 local slots: { [string]: Slot } = {}
 local opened: string? = nil -- 글을 보여 주는(또는 기다리는) 점
@@ -95,7 +96,7 @@ local function draw_dots(ui: PaneUI, groups: { number })
 	local wanted: { [string]: Slot } = {}
 	local first = 1
 	local function add(size: number)
-		local key = "slot-" .. string.gsub(prompts[first], "[^%w]", "-")
+		local key = "slot-" .. string.gsub(`{chat}-{prompts[first]}`, "[^%w]", "-")
 		table.insert(order, key)
 		wanted[key] = { first = first, size = size }
 		first += size
@@ -146,7 +147,7 @@ local function draw(ui: PaneUI, model: Model)
 		mode = model.mode
 		return ui.classes("area", "area " .. mode)
 	end
-	prompts = model.prompts
+	chat, prompts = model.chat or chat, model.prompts
 	if model.words and model.times then
 		ui.text("words", model.words)
 		ui.text("times", model.times)
