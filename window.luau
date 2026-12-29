@@ -15,6 +15,7 @@ local MAX_JUMP_STEPS = 5
 local CTL_TIMEOUT_MS = 5000
 local SETTLE_MS = 200 -- 창 크기를 바꾸거나 스크롤하는 동안에는 재지 않고, 멈춘 뒤에 한 번 잰다
 local SHOWN_PANE = ".tn-pane.on:not(.off)"
+local SHOWN_CHAT = SHOWN_PANE .. " .tv-block:not(.gone)" -- omp가 셸로 돌아가지 않고 다시 켜지면 예전 화면이 말풍선째 숨은 채 남는다
 local PIN = ".plugin-mount[data-plugin='waypoints'] .pin"
 local FROZEN_PIN = ".plugin-mount[data-plugin='waypoints'] .frozen .pin"
 local PROBE = ".plugin-mount[data-plugin='waypoints'] .probe:not(.back) div"
@@ -361,8 +362,9 @@ end
 
 --- 창 명령 state의 답에 든 Tern 스크롤바의 표시로 tops를 어림한다. 대화 전체에서 말마다의 위치는 여기에만 있다.
 --- 표시는 막대의 1px 단위로 뭉뚱그려져 있어, 긴 대화에서는 100px 넘게 어긋난다.
+--- 원격 기기의 칸은 답에 적힌 번호가 shownPane과 달라서 번호를 견주지 않는다. 묻는 사이에 칸이 바뀌었는지는 부르는 쪽이 확인한다.
 local function estimate(state: any): boolean
-	local rail = state and state.focused and state.focused.id == shownPane and state.focused.rail
+	local rail = state and state.focused and state.focused.rail
 	if not (rail and rail.thumb and rail.marks and box) then
 		return false
 	end
@@ -387,7 +389,7 @@ end
 --- `index`번째 말의 안쪽 요소도 함께 찾아 몇 번째 말인지 안다. `done`에는 스크롤한 거리, 끝까지의 거리, 그려져 있는 첫 말과 끝 말을 준다.
 local function look(index: number, done: ((now: number?, total: number, first: number, last: number) -> ())?)
 	local pane, id = shownPane, prompts[index]
-	local selector = `{SHOWN_PANE} [data-role='omp.user'], {SHOWN_PANE} [data-id='{id}'] > .sf-card-body, {PROBE}`
+	local selector = `{SHOWN_CHAT} [data-role='omp.user'], {SHOWN_CHAT} [data-id='{id}'] > .sf-card-body, {PROBE}`
 	ctl({ "dump", selector }, function(reply, _cx)
 		local now: number?, total = nil, scrollable
 		local first, last = 1, 0
@@ -455,8 +457,11 @@ local function locate_now()
 	if not stale then
 		return look(nearest())
 	end
+	local pane = shownPane
 	ctl({ "state" }, function(state, _cx)
-		if estimate(state) then
+		if pane ~= shownPane then
+			return
+		elseif estimate(state) then
 			look(nearest())
 		else -- 아직 스크롤할 것이 없다. 대화가 길어져 스크롤이 생기면 곧바로 다시 구한다.
 			nextLocateAt = 0
