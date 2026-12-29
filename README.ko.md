@@ -1,4 +1,4 @@
-# Tern 내 말 찾기
+# Waypoints for Tern
 
 [English](README.md) | 한국어
 
