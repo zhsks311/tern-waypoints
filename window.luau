@@ -6,7 +6,7 @@
 local t = tern.i18n.t
 
 type Prompt = { text: string, day: string, time: string }
-type Box = { left: number, top: number, right: number, bottom: number, height: number, railTop: number, railHeight: number }
+type Box = { left: number, top: number, right: number, bottom: number, below: number, railTop: number, railHeight: number }
 type Seat = { box: Box, height: number, count: number, last: string, tops: { number }, marks: { number }, now: number, total: number }
 
 local POLL_MS = 1000
@@ -15,8 +15,10 @@ local TEXTS_AT_ONCE = 20 -- 한 번에 글을 읽을 말의 수(약 4ms)
 local MAX_JUMP_STEPS = 5
 local CTL_TIMEOUT_MS = 5000
 local SETTLE_MS = 200 -- 창 크기를 바꾸거나 스크롤하는 동안에는 재지 않고, 멈춘 뒤에 한 번 잰다
-local SHOWN_PANE = ".tn-pane.on:not(.off)"
+local SHOWN_PANE = ".tn-pane.on:not(.off, .leaving)" -- 닫은 칸도 0.4초쯤 .on인 채로 남는다
+local SHOWN_VIEW = `{SHOWN_PANE} > .tn-body > .tv, {SHOWN_PANE} .tv-bar` -- 대화 칸과 스크롤바
 local SHOWN_CHAT = SHOWN_PANE .. " .tv-block:not(.gone)" -- omp가 셸로 돌아가지 않고 다시 켜지면 예전 화면이 말풍선째 숨은 채 남는다
+local AREA = ".plugin-mount[data-plugin='waypoints'] .area"
 local PIN = ".plugin-mount[data-plugin='waypoints'] .pin"
 local FROZEN_PIN = ".plugin-mount[data-plugin='waypoints'] .frozen .pin"
 local PROBE = ".plugin-mount[data-plugin='waypoints'] .probe:not(.back) div"
@@ -38,6 +40,7 @@ local LOCATE_MS = 2000 -- 올라가서 읽는 동안 아래에서 답이 길어�
 local CALM_MS = 500 -- 스크롤이 멈추고 이만큼 지나면 화면 조각을 보통 상태로 되돌린다
 
 local shownPane: number? = nil
+local tiling = "" -- 보는 탭의 칸 배치
 local prompts: { string } = {} -- 대화에 그려진 순서대로 내 말의 번호
 local texts: { [string]: Prompt? } = {}
 local unread = 0 -- 글을 아직 읽지 않은 말의 수. 최근 말부터 읽어서 오래된 말이 남는다.
@@ -45,6 +48,7 @@ local reading: TimerHandle? = nil -- 예약한 read_texts
 local seenSize = -1 -- 목록을 마지막으로 읽었을 때 대화의 항목 수
 local nextListAt = 0
 local box: Box? = nil
+local edge: { left: number, top: number, right: number, bottom: number }? = nil -- 탭의 끝에 닿은 대화 칸이 창의 그쪽 끝에서 떨어진 거리
 local zoom = 1 -- Tern이 화면 조각을 확대하는 비율(글자 크기에 따라 다르다). 한 번 그린 뒤에야 잴 수 있어, 잰 값을 다음에도 쓴다.
 local paneHeight = 0 -- 점 줄이 들어갈 높이. 창 크기를 바꾸는 동안에는 화면 조각이 먼저 알려 준다.
 local layout = "" -- 점마다 맡은 말. 바뀌면 읽는 위치의 구간을 다시 잡는다.
@@ -94,11 +98,18 @@ local function ctl(words: { string }, done: (reply: any?, cx: WindowCx) -> ())
 	end)
 end
 
---- 화면을 `px`만큼 내린다. 휠은 포인터 아래에 있는 것을 움직이므로, 글이 없는 왼쪽 여백에서 굴린 것으로 해 포인터가 어디 있든 대화가 움직이게 한다.
---- 실제 포인터는 그대로다. 두 명령 사이에 포인터가 움직일 틈을 줄이려고 파일로 묶어 보낸다. 창 명령 scroll은 0.5초 뒤에야 움직여 쓰지 않는다.
+--- 화면을 `px`만큼 내린다. 휠은 포인터 아래에 있는 것을 움직이므로, 대화 칸의 스크롤바에서 굴린 것으로 해 포인터가 어디 있든 대화가 움직이게 한다.
+--- 스크롤바는 굴리는 순간 Tern이 찾는다. 재어 둔 자리에서 굴리면, 그사이 칸이 움직였을 때 옆 칸이나 파일 목록이 움직인다.
+--- 굴린 뒤에는 글이 없는 왼쪽 여백으로 옮겨, 스크롤바에 마우스를 올린 표시가 남지 않게 한다. 실제 포인터는 그대로다.
+--- 명령 사이에 포인터가 움직일 틈을 줄이려고 파일로 묶어 보낸다. 창 명령 scroll은 0.5초 뒤에야 움직여 쓰지 않는다.
 local function wheel(area: Box, px: number, done: () -> ())
 	local script = tern.plugin.data .. "/scroll.txt"
-	tern.fs.write(script, `move {area.left + 4} {area.top + area.height / 2}\nwheel 0 {math.round(px)}\n`)
+	local steps = {
+		`hover "{SHOWN_PANE}.agent .tv-bar"`,
+		`wheel 0 {math.round(px)}`,
+		`move {area.left + 4} {area.railTop + area.railHeight / 2}`,
+	}
+	tern.fs.write(script, table.concat(steps, "\n") .. "\n")
 	ctl({ "--file", script }, done)
 end
 
@@ -404,32 +415,44 @@ local function probed(rect: { number }): (number, number)
 	return rect[3] - zoom, 1 - (rect[4] / zoom - 1) / 1000000
 end
 
+local measure: () -> ()
+
 --- 화면 가까이에 그려져 있는 말은 실제 위치로 tops를 바로잡고, 구간을 다시 잡는다. 창 명령 dump의 답에는 말의 번호가 없으므로,
 --- `index`번째 말의 안쪽 요소도 함께 찾아 몇 번째 말인지 안다. `done`에는 스크롤한 거리, 끝까지의 거리, 그려져 있는 첫 말과 끝 말을 준다.
+--- 대화 칸의 자리도 함께 읽어, 재어 둔 자리와 다르면 같아질 때까지 다시 잰다.
 local function look(index: number, done: ((now: number?, total: number, first: number, last: number) -> ())?)
 	local pane, id = shownPane, prompts[index]
-	local selector = `{SHOWN_CHAT} [data-role='omp.user'], {SHOWN_CHAT} [data-id='{id}'] > .sf-card-body, {PROBE}`
+	local selector = `{SHOWN_VIEW}, {SHOWN_CHAT} [data-role='omp.user'], {SHOWN_CHAT} [data-id='{id}'] > .sf-card-body, {PROBE}`
 	ctl({ "dump", selector }, function(reply, _cx)
 		local now: number?, total = nil, scrollable
 		local first, last = 1, 0
 		local drawn: { number } = {}
 		local nth: number? = nil -- drawn에서 index번째 말의 자리
+		local view, rail
 		for _, element in if reply then reply.elements else {} do
 			if string.find(element.path, "probe", 1, true) then
 				local at, part = probed(element.rect)
 				now, total = at, if at > 5 then at / part else total -- 맨 위에서는 둘 다 0이라 나눌 수 없다
 			elseif string.find(element.path, "sf-card-body", 1, true) then
 				nth = #drawn
+			elseif string.find(element.path, "tv%-bar[^>]*$") then
+				rail = element.rect
+			elseif string.find(element.path, "tn%-body[^>]*>[^>]*$") then
+				view = element.rect
 			else
 				table.insert(drawn, element.rect[2])
 			end
 		end
-		if not (now and box and pane == shownPane and prompts[index] == id) then
+		if box and view and rail and (view[1] ~= box.left or view[2] ~= box.top or rail[4] - 4 ~= box.railHeight) then
+			stale = true -- 칸이 방금 움직였거나, 탭을 옮기는 도중에 이전 칸을 쟀다
+			measure()
+		end
+		if not (now and box and view and pane == shownPane and prompts[index] == id) then
 			now = nil
 		elseif nth then
 			first, last = index - nth + 1, index - nth + #drawn
 			for order, y in drawn do
-				local at, top = first + order - 1, now + y - box.top
+				local at, top = first + order - 1, now + y - view[2]
 				if tops[at] and math.abs(tops[at] - top) > 2 then
 					tops[at], topsChanged = top, true
 				end
@@ -598,8 +621,6 @@ local function hide()
 	end
 end
 
-local measure: () -> ()
-
 function show()
 	if not (box and #prompts > 0) then
 		return hide()
@@ -616,10 +637,20 @@ function show()
 		restyle("dots", "")
 	end
 	-- 화면 조각에는 위치를 직접 줄 수 없어 스타일로 준다. 여기서 준 길이는 Tern이 다시 확대한다.
-	restyle(
-		"area",
-		`.plugin-mount[data-plugin='waypoints'] .area \{ left: {box.left / zoom}px; top: {box.top / zoom}px; right: {box.right / zoom}px; bottom: {box.bottom / zoom}px; \}`
-	)
+	local rules = {
+		`{AREA} \{ left: {box.left / zoom}px; top: {box.top / zoom}px; right: {box.right / zoom}px; bottom: {box.bottom / zoom}px; --waypoints-below: {box.below / zoom}px; \}`,
+	}
+	-- 탭의 끝에 닿은 칸은 그쪽 끝에 붙인다. 옆 칸이나 사이드바를 여닫거나 탭을 옮겨도, 다시 재기 전에 바로 맞는다(ui.css의 .area).
+	local function stick(side: string, style: string)
+		table.insert(rules, `:root:has({SHOWN_PANE}.agent.{side}) {AREA} \{ {style} \}`)
+	end
+	if edge then
+		stick("edge-t", `top: {edge.top / zoom}px;`)
+		stick("edge-l", `margin-left: {edge.left / zoom}px; --waypoints-start: waypoints-left;`)
+		stick("edge-r", `margin-left: 0; right: {edge.right / zoom}px; --waypoints-start: none; --waypoints-across: waypoints-wide-right;`)
+		stick("foot", `bottom: {edge.bottom / zoom}px; --waypoints-down: waypoints-tall-foot;`)
+	end
+	restyle("area", table.concat(rules, "\n"))
 	local today = day_name(os.date("%m") :: string, os.date("%d") :: string)
 	local words, times = {}, {}
 	for index, id in prompts do
@@ -648,12 +679,12 @@ function measure()
 	end
 	measuring, measureAgain = true, false
 	local pane = shownPane
-	ctl({ "dump", `{SHOWN_PANE} > .tn-body > .tv, {SHOWN_PANE} .tv-bar, {RULER}, {PROBE}` }, function(reply, _cx)
+	ctl({ "dump", `{SHOWN_VIEW}, {RULER}, {PROBE}, .tn-stage, {SHOWN_PANE}` }, function(reply, _cx)
 		measuring = false
 		if pane ~= shownPane or measureAgain then
 			return measure()
 		end
-		local view, rail, drawn, probe
+		local view, rail, drawn, probe, stage, frame
 		for _, element in if reply then reply.elements else {} do
 			if string.find(element.path, "tv%-bar[^>]*$") then
 				rail = element.rect
@@ -661,6 +692,10 @@ function measure()
 				drawn = element.rect
 			elseif string.find(element.path, "probe") then
 				probe = element.rect
+			elseif string.find(element.path, "tn%-stage[^>]*$") then
+				stage = element.rect
+			elseif string.find(element.path, "tn%-pane[^>]*$") then
+				frame = element.rect
 			else
 				view = element.rect
 			end
@@ -680,12 +715,20 @@ function measure()
 			left = view[1],
 			top = view[2],
 			right = viewport.width - view[1] - view[3],
-			bottom = viewport.height - rail[2] - rail[4],
-			height = view[4],
+			bottom = viewport.height - view[2] - view[4],
+			below = view[2] + view[4] - rail[2] - rail[4], -- 스크롤바 아래에 있는 입력 칸의 높이
 			railTop = rail[2] + 2, -- Tern이 막대 안쪽 위아래로 2px씩 띄운다
 			railHeight = rail[4] - 4,
 		}
-		paneHeight = viewport.height - box.top - box.bottom
+		paneHeight = view[4] - box.below
+		if stage and frame then -- 칸들이 놓이는 바탕에서 구한다. 탭을 옮기는 도중에 이전 칸을 쟀어도 이 값은 맞는다.
+			edge = {
+				left = view[1] - frame[1] + stage[1] + stage[3] - viewport.width,
+				top = view[2] - frame[2] + stage[2],
+				right = frame[1] + frame[3] - view[1] - view[3] + viewport.width - stage[1] - stage[3],
+				bottom = frame[2] + frame[4] - view[2] - view[4] + viewport.height - stage[2] - stage[4],
+			}
+		end
 		show()
 		if mounted and #tops == 0 then -- 상자가 아직 없다. 스크롤이 멈추기를 기다리지 않고 묻는다.
 			locate_now()
@@ -731,16 +774,20 @@ local function refresh(cx: WindowCx): boolean
 			locate()
 		end
 	end
+	local tab = cx.session:layout(cx.session:tab_of(pane) or 0)
+	local nowTiling = if tab then tern.json.encode(tab.root) else ""
+	local shifted = nowTiling ~= tiling -- 옆 칸과 자리를 바꾸면 크기가 그대로라 감지 요소가 모른다
+	tiling = nowTiling
 	local moved = pane ~= shownPane
 	local startedAt = tern.now()
 	if not moved and (size == seenSize or startedAt < nextListAt) then
-		return false
+		return shifted
 	end
 	local found = list_prompts(cx, pane)
 	seenSize = size
 	nextListAt = startedAt + (tern.now() - startedAt) * 100 -- 답이 쓰이는 동안에도 화면 시간의 1%까지만 쓴다
 	if not moved and #found == #prompts and found[#found] == prompts[#prompts] then
-		return false
+		return shifted
 	end
 	local seat = if moved then seats[pane] else nil
 	if moved or #found < #prompts or found[1] ~= prompts[1] then -- 새 말이 뒤에 붙은 것이 아니면 처음부터 다시 그린다
@@ -852,8 +899,11 @@ function on_event(ev, cx)
 	elseif ev.ev == "settled" then
 		settled()
 	elseif ev.ev == "resized" then -- 처음 그린 직후에도 온다. 확대 비율은 그때 알게 된다.
-		paneHeight = tonumber(ev.value) or paneHeight
-		show()
+		local height = tonumber(ev.value)
+		if box and height then
+			paneHeight = height - box.below
+			show()
+		end
 		if resizing then
 			resizing:cancel()
 		end
@@ -912,13 +962,29 @@ tern.command({
 -- 점 줄이 대신하므로 Tern이 그리는 짧은 줄 표시는 감춘다. 스크롤바는 그대로 쓸 수 있다.
 -- 점 줄이 화면에 있을 때만 감추므로, 점 줄이 오류로 멈추면 Tern의 원래 표시가 돌아온다.
 -- 지금 보는 대화의 스크롤에는 이름을 붙여, 점 줄(ui.css)이 스크롤을 따라 바뀌게 한다.
+-- 대화 칸과 칸들이 놓이는 바탕(.tn-stage)에는 길이가 20000px인 보이지 않는 글자를 하나씩 깔고, 그 스크롤에도 이름을 붙인다.
+-- 끝까지 스크롤할 거리는 20000px에서 칸의 크기를 뺀 것이라, ui.css의 .area가 여기서 칸의 크기를 바로 읽는다.
 -- omp가 대화 칸 안에 띄우는 창(모델 고르기, 설정)은 이 화면 조각보다 아래에 그려진다. 그 창이 떠 있는 동안에는 상자와 점을 숨긴다.
 tern.css(
 	"marks",
 	[[
 :root:has(.plugin-mount[data-plugin='waypoints'] .dots) .tn-pane.agent.on .tv-bar { -stencil-rail-mark: transparent; -stencil-rail-lit: transparent; }
-:root { timeline-scope: --waypoints; }
-.tn-pane.agent.on:not(.off) > .tn-body > .tv { scroll-timeline-name: --waypoints; }
+:root { timeline-scope: --waypoints, --waypoints-stage, --waypoints-wide, --waypoints-tall; }
+.tn-pane.agent.on:not(.off, .leaving) > .tn-body > .tv { scroll-timeline-name: --waypoints; }
+.tn-stage::before, .tn-pane.agent.on:not(.off, .leaving) > .tn-body::before {
+	content: ".";
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+	opacity: 0;
+	pointer-events: none;
+	white-space: pre;
+	font-size: 1px;
+	line-height: calc(20000px * var(--tn-zoom, 1));
+	letter-spacing: calc(20000px * var(--tn-zoom, 1));
+}
+.tn-stage::before { scroll-timeline-name: --waypoints-stage; scroll-timeline-axis: x; }
+.tn-pane.agent.on:not(.off, .leaving) > .tn-body::before { scroll-timeline-name: --waypoints-wide, --waypoints-tall; scroll-timeline-axis: x, y; }
 :root:has(.tn-pane.agent.on:not(.off).tn-surface-modal) .plugin-mount[data-plugin='waypoints'] .area { visibility: hidden; }
 ]]
 )
