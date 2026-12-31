@@ -5,8 +5,65 @@
 	pointer-events: none;
 }
 
+/* 대화 칸과 같은 자리. 너비와 높이는 칸에 깔아 둔 글자의 스크롤 길이에서 바로 읽고(window.luau의 marks), 위치는 window.luau의 show가 준다.
+   Tern이 바뀌어 그 길이를 읽지 못하면 아래 효과가 모두 꺼지고, 창의 네 끝에서 잰 거리만 남는다. */
 .area {
 	position: absolute;
+	animation: none linear both;
+	animation-name: var(--waypoints-across, waypoints-wide), var(--waypoints-down, waypoints-tall), var(--waypoints-start, none);
+	animation-timeline: --waypoints-wide, --waypoints-tall, --waypoints-stage;
+	animation-range: calc(100% - 20000px) 100%;
+}
+
+@keyframes waypoints-wide {
+	from {
+		width: 0px;
+	}
+	to {
+		width: 20000px;
+	}
+}
+
+@keyframes waypoints-tall {
+	from {
+		height: 0px;
+	}
+	to {
+		height: 20000px;
+	}
+}
+
+/* 오른쪽 끝과 아래쪽 끝에 닿은 칸은 그쪽에 붙인다 */
+@keyframes waypoints-wide-right {
+	from {
+		left: auto;
+		width: 0px;
+	}
+	to {
+		left: auto;
+		width: 20000px;
+	}
+}
+
+@keyframes waypoints-tall-foot {
+	from {
+		top: auto;
+		height: 0px;
+	}
+	to {
+		top: auto;
+		height: 20000px;
+	}
+}
+
+/* 왼쪽 끝에 닿은 칸. 칸들이 놓이는 바탕은 창의 오른쪽 끝에 붙어 있어, 그 너비를 알면 왼쪽 끝을 안다. */
+@keyframes waypoints-left {
+	from {
+		left: 100%;
+	}
+	to {
+		left: calc(100% - 20000px);
+	}
 }
 
 /* 보이지 않는 감지 요소. 쓰임은 ui.luau의 watch에 있다. */
@@ -217,10 +274,10 @@
 }
 
 /* 이동하는 동안과 그 직후에 사용자가 굴린 휠을 받는다. window.luau의 carry가 이동이 끝나면 대화에 전달한다.
-   플러그인이 이동하려고 굴리는 휠은 왼쪽 12px로 지나간다. */
+   플러그인이 이동하려고 굴리는 휠은 오른쪽 16px에 있는 스크롤바로 지나간다. */
 .catch {
 	position: absolute;
-	inset: 0 0 0 12px;
+	inset: 0 16px var(--waypoints-below, 0px) 0;
 	pointer-events: none;
 }
 
@@ -231,7 +288,7 @@
 .dots {
 	position: absolute;
 	top: 0;
-	bottom: 27px; /* Tern의 "맨 아래로" 버튼을 가리지 않는다. window.luau의 BACK_BUTTON_PX */
+	bottom: calc(27px + var(--waypoints-below, 0px)); /* 입력 칸과 Tern의 "맨 아래로" 버튼을 가리지 않는다. window.luau의 BACK_BUTTON_PX */
 	right: 17px;
 	width: 24px;
 	display: flex;
