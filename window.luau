@@ -720,7 +720,7 @@ local function refresh(cx: WindowCx): boolean
 	local pane = cx.session:focused()
 	local size = if pane then chat_size(cx, pane) else nil
 	if not (pane and size) then
-		shownPane = nil
+		shownPane, prompts, unread = nil, {}, 0 -- 비우지 않으면 뒤늦게 끝난 일이 옮겨 간 칸에 보던 대화의 점을 그린다
 		hide()
 		return false
 	end
