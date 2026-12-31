@@ -912,12 +912,14 @@ tern.command({
 -- 점 줄이 대신하므로 Tern이 그리는 짧은 줄 표시는 감춘다. 스크롤바는 그대로 쓸 수 있다.
 -- 점 줄이 화면에 있을 때만 감추므로, 점 줄이 오류로 멈추면 Tern의 원래 표시가 돌아온다.
 -- 지금 보는 대화의 스크롤에는 이름을 붙여, 점 줄(ui.css)이 스크롤을 따라 바뀌게 한다.
+-- omp가 대화 칸 안에 띄우는 창(모델 고르기, 설정)은 이 화면 조각보다 아래에 그려진다. 그 창이 떠 있는 동안에는 상자와 점을 숨긴다.
 tern.css(
 	"marks",
 	[[
 :root:has(.plugin-mount[data-plugin='waypoints'] .dots) .tn-pane.agent.on .tv-bar { -stencil-rail-mark: transparent; -stencil-rail-lit: transparent; }
 :root { timeline-scope: --waypoints; }
 .tn-pane.agent.on:not(.off) > .tn-body > .tv { scroll-timeline-name: --waypoints; }
+:root:has(.tn-pane.agent.on:not(.off).tn-surface-modal) .plugin-mount[data-plugin='waypoints'] .area { visibility: hidden; }
 ]]
 )
 
