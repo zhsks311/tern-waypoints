@@ -7,6 +7,7 @@ local t = tern.i18n.t
 
 type Prompt = { text: string, day: string, time: string }
 type Box = { left: number, top: number, right: number, bottom: number, height: number, railTop: number, railHeight: number }
+type Seat = { box: Box, height: number, count: number, last: string, tops: { number }, marks: { number }, now: number, total: number }
 
 local POLL_MS = 1000
 local TEXT_CHARS = 300 -- 상단 상자를 채우고 남는 길이. 붙여 넣은 긴 글을 통째로 다듬으면 창이 멈칫한다.
@@ -15,6 +16,7 @@ local MAX_JUMP_STEPS = 5
 local CTL_TIMEOUT_MS = 5000
 local SETTLE_MS = 200 -- 창 크기를 바꾸거나 스크롤하는 동안에는 재지 않고, 멈춘 뒤에 한 번 잰다
 local SHOWN_PANE = ".tn-pane.on:not(.off)"
+local SHOWN_CHAT = SHOWN_PANE .. " .tv-block:not(.gone)" -- omp가 셸로 돌아가지 않고 다시 켜지면 예전 화면이 말풍선째 숨은 채 남는다
 local PIN = ".plugin-mount[data-plugin='waypoints'] .pin"
 local FROZEN_PIN = ".plugin-mount[data-plugin='waypoints'] .frozen .pin"
 local PROBE = ".plugin-mount[data-plugin='waypoints'] .probe:not(.back) div"
@@ -25,11 +27,11 @@ local BACK_BUTTON_PX = 27 -- 점 줄 아래에 비우는 높이(ui.css의 .dots)
 local GROUP_SIZE = 5
 local MIN_ROOM = 6 -- group_sizes가 답을 낼 수 있는 가장 적은 자리
 local SPOT_PX = 20 -- 스크롤바 위치에 맞춘 배치에서 점 하나가 차지하는 높이(ui.css의 .spread .slot). 이보다 가까우면 묶는다.
-local PIN_LINE_PX = 42 -- 상단 상자에 든 글 한 줄의 높이(ui.css의 .pin)
--- 아래 세 선은 대화 칸의 맨 위에서 말풍선까지의 거리다. 상단 상자는 6~48px에 있다.
-local ABOVE_LINE_PX = 26 -- 말풍선의 첫 줄이 상단 상자에 반쯤 가린다. 여기를 지나간 마지막 말을 상자에 보인다.
-local LANDING_LINE_PX = 65 -- 눌러서 이동한 말이 멈추는 자리. 상단 상자 바로 아래다.
-local READING_LINE_PX = 90 -- 여기까지 올라온 마지막 말의 점에 색을 켠다.
+local PIN_LINE_PX = 52 -- 상단 상자에 든 글 한 줄의 높이(ui.css의 .pin)
+-- 아래 세 선은 대화 칸의 맨 위에서 말풍선까지의 거리다. 상단 상자는 20~72px에 있다.
+local ABOVE_LINE_PX = 50 -- 말풍선의 첫 줄이 상단 상자에 반쯤 가린다. 여기를 지나간 마지막 말을 상자에 보인다.
+local LANDING_LINE_PX = 89 -- 눌러서 이동한 말이 멈추는 자리. 상단 상자 바로 아래다.
+local READING_LINE_PX = 114 -- 여기까지 올라온 마지막 말의 점에 색을 켠다.
 local MARK_GAP_PX = 31 -- 스크롤바의 표시가 가리키는 곳에서 말풍선까지
 local NEAR_TOP_PX = 100 -- 이보다 위에서는 스크롤 신호의 거리와 비율(정수)로 전체 길이를 구하면 크게 틀린다
 local LOCATE_MS = 2000 -- 올라가서 읽는 동안 아래에서 답이 길어질 때 구간을 다시 잡는 간격
@@ -66,6 +68,8 @@ local reels = 0 -- 상단 상자의 keyframes를 만든 횟수
 local sentText = "" -- 상단 상자에 마지막으로 보낸 글
 local sheets: { [string]: string } = {}
 local mounted = false
+local chats = 0 -- 지금까지 그린 대화의 수. 바뀌면 화면 조각이 점을 모두 새로 만든다(ui.luau의 draw_dots).
+local seats: { [number]: Seat } = {} -- 칸마다 마지막으로 구한 자리와 말의 위치. 그 칸으로 돌아오면 다시 맞출 때까지 이것으로 그린다.
 local measuring = false
 local measureAgain = false
 local resizing: TimerHandle? = nil -- 창 크기가 멈추기를 기다린다
@@ -278,15 +282,26 @@ end
 --- 화면 밖의 답은 뒤늦게 높이가 정해지고, 답이 쓰이는 동안에는 아래가 길어진다. 그러면 보이는 것은 그대로인데 위나 아래에서 잰 거리가 바뀐다.
 --- 그래서 양쪽에서 재어, 둘 다 now보다 올라갔을 때는 아래에서 잰 거리를, 둘 다 내려갔을 때는 위에서 잰 거리를 쓴다.
 --- 올라갈 때는 위쪽이, 내려갈 때는 아래쪽이 새로 그려지기 때문이다. 한쪽만 바뀌었으면 화면은 그대로인 것이다.
---- 답이 쓰이는 동안에는 아래에서 잰 거리가 금방 낡으므로 위에서 잰 거리만 쓴다.
-local function place(now: number, total: number)
+--- 답이 쓰이는 동안에는 아래에서 잰 거리가 금방 낡으므로 위에서 잰 거리만 쓴다. 다른 칸을 보다 돌아와서(`back`) 그사이 답이 길어졌을 수 있을 때도 그렇다.
+local function place(now: number, total: number, back: boolean?)
 	if #tops == 0 or not topsChanged and math.abs(now - placed) < 1 then
 		return
 	end
 	topsChanged, placed = false, now
+	seats[shownPane :: number] = {
+		box = box :: Box,
+		height = paneHeight,
+		count = #prompts,
+		last = prompts[#prompts],
+		tops = tops,
+		marks = marks,
+		now = now,
+		total = total,
+	}
 	if followBar then
 		spread()
 	end
+	local growing = busy or back == true
 	local function px(length: number): number -- 여기서 준 길이는 Tern이 다시 확대한다
 		return math.round(length / zoom)
 	end
@@ -294,7 +309,7 @@ local function place(now: number, total: number)
 	local at, length = px(now), px(total)
 	local up, down = at - 2, math.min(at + 2, length - 2)
 	local function edge(top: number): string
-		return if busy
+		return if growing
 			then `{top}px`
 			elseif top <= at then `min({up}px, calc(100% - {length - top}px))`
 			else `max({top}px, calc(100% - {length - down}px))`
@@ -333,7 +348,7 @@ local function place(now: number, total: number)
 	end
 	for index = 0, #tops do
 		local top = passes[index]
-		step(byTop, top, far, `font-size: {if index == here and not busy then index + 0.5 else index + 1}px`)
+		step(byTop, top, far, `font-size: {if index == here and not growing then index + 0.5 else index + 1}px`)
 		step(byRest, top, low, `height: {100 * index + 100}px`)
 		if index == here then
 			step(byTop, math.max(top, up), far, `font-size: {index + 1}px`)
@@ -343,7 +358,7 @@ local function place(now: number, total: number)
 	restyle("dots", table.concat(rules, "\n"))
 	-- 두 수가 모두 here보다 작으면 100%, 모두 크면 100em, 아니면 here를 쓴다
 	local line = `{100 * here + 100}px`
-	local lines = if busy
+	local lines = if growing
 		then "100em"
 		else `max(min(100%, {line}), {line} - 10000 * max(0px, {line} - 100em - 25px)) + min(max(100em, {line}), {line} + 10000 * max(0px, 100% - {line} - 25px)) - {line}`
 	reels += 1 -- 같은 이름의 keyframes는 고쳐 보내도 Tern이 처음 것을 계속 쓴다
@@ -361,8 +376,9 @@ end
 
 --- 창 명령 state의 답에 든 Tern 스크롤바의 표시로 tops를 어림한다. 대화 전체에서 말마다의 위치는 여기에만 있다.
 --- 표시는 막대의 1px 단위로 뭉뚱그려져 있어, 긴 대화에서는 100px 넘게 어긋난다.
+--- 원격 기기의 칸은 답에 적힌 번호가 shownPane과 달라서 번호를 견주지 않는다. 묻는 사이에 칸이 바뀌었는지는 부르는 쪽이 확인한다.
 local function estimate(state: any): boolean
-	local rail = state and state.focused and state.focused.id == shownPane and state.focused.rail
+	local rail = state and state.focused and state.focused.rail
 	if not (rail and rail.thumb and rail.marks and box) then
 		return false
 	end
@@ -383,11 +399,16 @@ local function estimate(state: any): boolean
 	return true
 end
 
+--- 감지 요소의 크기에 든, 대화를 스크롤한 거리와 비율(ui.css의 .probe). 1px씩 더해져 있다.
+local function probed(rect: { number }): (number, number)
+	return rect[3] - zoom, 1 - (rect[4] / zoom - 1) / 1000000
+end
+
 --- 화면 가까이에 그려져 있는 말은 실제 위치로 tops를 바로잡고, 구간을 다시 잡는다. 창 명령 dump의 답에는 말의 번호가 없으므로,
 --- `index`번째 말의 안쪽 요소도 함께 찾아 몇 번째 말인지 안다. `done`에는 스크롤한 거리, 끝까지의 거리, 그려져 있는 첫 말과 끝 말을 준다.
 local function look(index: number, done: ((now: number?, total: number, first: number, last: number) -> ())?)
 	local pane, id = shownPane, prompts[index]
-	local selector = `{SHOWN_PANE} [data-role='omp.user'], {SHOWN_PANE} [data-id='{id}'] > .sf-card-body, {PROBE}`
+	local selector = `{SHOWN_CHAT} [data-role='omp.user'], {SHOWN_CHAT} [data-id='{id}'] > .sf-card-body, {PROBE}`
 	ctl({ "dump", selector }, function(reply, _cx)
 		local now: number?, total = nil, scrollable
 		local first, last = 1, 0
@@ -395,9 +416,8 @@ local function look(index: number, done: ((now: number?, total: number, first: n
 		local nth: number? = nil -- drawn에서 index번째 말의 자리
 		for _, element in if reply then reply.elements else {} do
 			if string.find(element.path, "probe", 1, true) then
-				now = element.rect[3] - zoom
-				local part = 1 - (element.rect[4] / zoom - 1) / 1000000
-				total = if now > 5 then now / part else total -- 맨 위에서는 둘 다 0이라 나눌 수 없다
+				local at, part = probed(element.rect)
+				now, total = at, if at > 5 then at / part else total -- 맨 위에서는 둘 다 0이라 나눌 수 없다
 			elseif string.find(element.path, "sf-card-body", 1, true) then
 				nth = #drawn
 			else
@@ -455,8 +475,11 @@ local function locate_now()
 	if not stale then
 		return look(nearest())
 	end
+	local pane = shownPane
 	ctl({ "state" }, function(state, _cx)
-		if estimate(state) then
+		if pane ~= shownPane then
+			return
+		elseif estimate(state) then
 			look(nearest())
 		else -- 아직 스크롤할 것이 없다. 대화가 길어져 스크롤이 생기면 곧바로 다시 구한다.
 			nextLocateAt = 0
@@ -559,15 +582,20 @@ end
 
 local on_event: (ev: any, cx: WindowCx) -> ()
 
+--- 보던 대화에서 구한 것을 지운다.
+local function forget()
+	chats += 1
+	layout, sentText = "", ""
+	tops, texts, unread, scrollable = {}, {}, 0, 0
+	groups, marks, evenly, peeking = {}, {}, not followBar, false
+	restyle("pin", "")
+end
+
 local function hide()
 	if mounted then
 		tern.ui.unmount("prompts")
-		mounted = false
-		layout, sentText = "", ""
-		tops, texts, unread, scrollable = {}, {}, 0, 0
-		restyle("pin", "")
+		mounted, sentText, peeking = false, "", false
 	end
-	groups, marks, evenly, peeking = {}, {}, not followBar, false
 end
 
 local measure: () -> ()
@@ -599,7 +627,7 @@ function show()
 		words[index] = prompt.text
 		times[index] = if prompt.day == today then prompt.time else `{prompt.day} {prompt.time}`
 	end
-	local model: any = { prompts = prompts, groups = groups, evenly = evenly }
+	local model: any = { chat = chats, prompts = prompts, groups = groups, evenly = evenly }
 	local text = table.concat(words, "\n") .. table.concat(times, "\n")
 	if text ~= sentText then
 		sentText = text
@@ -620,17 +648,19 @@ function measure()
 	end
 	measuring, measureAgain = true, false
 	local pane = shownPane
-	ctl({ "dump", `{SHOWN_PANE} > .tn-body > .tv, {SHOWN_PANE} .tv-bar, {RULER}` }, function(reply, _cx)
+	ctl({ "dump", `{SHOWN_PANE} > .tn-body > .tv, {SHOWN_PANE} .tv-bar, {RULER}, {PROBE}` }, function(reply, _cx)
 		measuring = false
 		if pane ~= shownPane or measureAgain then
 			return measure()
 		end
-		local view, rail, drawn
+		local view, rail, drawn, probe
 		for _, element in if reply then reply.elements else {} do
 			if string.find(element.path, "tv%-bar[^>]*$") then
 				rail = element.rect
 			elseif string.find(element.path, "grow") then
 				drawn = element.rect
+			elseif string.find(element.path, "probe") then
+				probe = element.rect
 			else
 				view = element.rect
 			end
@@ -641,6 +671,9 @@ function measure()
 		end
 		if drawn then
 			zoom = drawn[4] / RULER_PX
+		end
+		if probe then -- 탭을 옮긴 직후에는 스크롤 신호가 아직 오지 않았을 수 있다
+			offset, share = probed(probe)
 		end
 		local viewport = reply.header.viewport
 		box = {
@@ -654,7 +687,7 @@ function measure()
 		}
 		paneHeight = viewport.height - box.top - box.bottom
 		show()
-		if mounted and #groups == 0 then -- 스크롤바에 맞출 때는 표시의 자리를 알아야 점을 그릴 수 있다
+		if mounted and #tops == 0 then -- 상자가 아직 없다. 스크롤이 멈추기를 기다리지 않고 묻는다.
 			locate_now()
 		elseif mounted and (stale or away) then
 			locate()
@@ -682,12 +715,14 @@ local function read_texts(cx: WindowCx)
 	end)
 end
 
-local function refresh(cx: WindowCx)
+--- 보는 대화나 내 말이 바뀌었는지 확인하고, 바뀌었으면 true를 돌려준다. 그때는 부른 쪽이 measure로 자리를 다시 잰다.
+local function refresh(cx: WindowCx): boolean
 	local pane = cx.session:focused()
 	local size = if pane then chat_size(cx, pane) else nil
 	if not (pane and size) then
-		shownPane = nil
-		return hide()
+		shownPane, prompts, unread = nil, {}, 0 -- 비우지 않으면 뒤늦게 끝난 일이 옮겨 간 칸에 보던 대화의 점을 그린다
+		hide()
+		return false
 	end
 	local info: any = cx.session:pane(pane)
 	if (info.busy == true) ~= busy then
@@ -699,20 +734,32 @@ local function refresh(cx: WindowCx)
 	local moved = pane ~= shownPane
 	local startedAt = tern.now()
 	if not moved and (size == seenSize or startedAt < nextListAt) then
-		return
+		return false
 	end
 	local found = list_prompts(cx, pane)
 	seenSize = size
 	nextListAt = startedAt + (tern.now() - startedAt) * 100 -- 답이 쓰이는 동안에도 화면 시간의 1%까지만 쓴다
 	if not moved and #found == #prompts and found[#found] == prompts[#prompts] then
-		return
+		return false
 	end
+	local seat = if moved then seats[pane] else nil
 	if moved or #found < #prompts or found[1] ~= prompts[1] then -- 새 말이 뒤에 붙은 것이 아니면 처음부터 다시 그린다
-		hide()
+		if not seat then -- 기억해 둔 것이 있으면 바로 이어서 그린다. 떼었다 붙이면 그동안 점과 상자가 사라져 보인다.
+			hide()
+		end
+		forget()
 	end
 	shownPane, prompts, unread, peeking = pane, found, #found, false
 	read_texts(cx)
-	measure()
+	if seat then
+		box, paneHeight = seat.box, seat.height
+		show()
+		if seat.count == #prompts and seat.last == prompts[#prompts] then
+			tops, marks, topsChanged = seat.tops, seat.marks, true
+			place(seat.now, seat.total, true)
+		end
+	end
+	return true
 end
 
 --- `target`번째 내 말이 상단 상자 바로 아래에 오게 스크롤한다. 비우면 상자가 보여 주는 말이다.
@@ -851,9 +898,9 @@ tern.command({
 	run = function(cx)
 		followBar = not followBar
 		tern.kv.set("layout", if followBar then "scrollbar" else nil)
-		hide()
 		shownPane = nil -- 대화를 새로 연 것처럼 처음부터 그린다
 		refresh(cx)
+		measure()
 	end,
 })
 
@@ -871,6 +918,8 @@ tern.css(
 
 local function poll(cx: WindowCx?)
 	tern.timer(POLL_MS, poll)
-	refresh(assert(cx))
+	if refresh(assert(cx)) then
+		measure()
+	end
 end
 tern.timer(0, poll)
