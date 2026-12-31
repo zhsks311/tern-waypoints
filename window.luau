@@ -883,6 +883,11 @@ end
 for _, name in { "focus", "tab_created", "tab_closed", "pane_created", "pane_closed", "split_resized", "zoom_changed" } do
 	(tern.on :: any)(name, function(_ev: any, cx: WindowCx)
 		refresh(cx)
+		for id in seats do -- 닫은 칸의 기록을 지운다. `tern close`로 닫으면 닫힘 신호가 오지 않아, 신호마다 남아 있는 칸인지 묻는다.
+			if not cx.session:pane(id) then
+				seats[id] = nil
+			end
+		end
 		if shownPane then
 			measure()
 		end
